@@ -7,284 +7,277 @@ public class VehicleController : MonoBehaviour
     public struct WheelVisual
     {
         public string name;
-        [Tooltip("Front wheels: assign a parent pivot that steers on Y. Rear wheels can leave this null.")]
+        [Tooltip("Wheel pivot/mount transform. Front wheels steer around local Y.")]
         public Transform steerPivot;
-        [Tooltip("Mesh/object that spins around its local X axis.")]
+        [Tooltip("Wheel mesh that spins around its local X axis.")]
         public Transform spinMesh;
         public float radius;
         public bool isFrontWheel;
         public bool isRightSide;
+
         [HideInInspector] public float currentSpinAngle;
         [HideInInspector] public float currentSteerAngle;
+        [HideInInspector] public Vector3 restLocalPos;
+        [HideInInspector] public float currentSpringLength;
+        [HideInInspector] public bool isGrounded;
     }
 
-    [Header("Car & Body")]
+    [Header("References")]
     [SerializeField] private Transform visualBody;
     [SerializeField] private LayerMask groundLayer = ~0;
-    [Tooltip("Optional low/zero-friction material applied to colliders on this car to prevent seam snagging.")]
-    [SerializeField] private PhysicMaterial lowFrictionSlideMaterial;
-    [SerializeField] private bool logStuckCollisions = false;
 
-    [Header("Wheels")]
+    [Header("Wheels (Keep Existing Assignments)")]
     [SerializeField] private WheelVisual[] wheels = new WheelVisual[4];
-    [SerializeField] private float maxSteerAngle = 28f;
-    [SerializeField] private float steerSmoothSpeed = 12f;
     [SerializeField] private float wheelSpinMultiplier = 1f;
-    [Tooltip("Extra spin multiplier when handbraking/sliding on snow.")]
-    [SerializeField] private float handbrakeSpinMultiplier = 1.4f;
 
-    [Header("Forward & Reverse")]
-    [SerializeField] private float forwardAccel = 28f;
-    [SerializeField] private float maxForwardSpeed = 28f;
-    [SerializeField] private float reverseAccel = 14f;
-    [SerializeField] private float maxReverseSpeed = 9f;
-    [SerializeField] private float coastDecel = 4f;
+    [Header("Suspension & Weight")]
+    [Tooltip("How far above the wheel pivot the spring top mount sits.")]
+    [SerializeField] private float suspensionRestDist = 0.35f;
+    [Tooltip("Max compression/extension travel from rest.")]
+    [SerializeField] private float suspensionTravel = 0.3f;
+    [Tooltip("Spring stiffness (scaled by rb.mass automatically).")]
+    [SerializeField] private float springStrength = 55f;
+    [Tooltip("Suspension damper (absorbs hill bumps without bouncing).")]
+    [SerializeField] private float springDamper = 7.5f;
+    [Tooltip("Caps upward spring/damper spikes so bumps can't catapult the car.")]
+    [SerializeField] private float maxSpringForce = 22f;
+    [Tooltip("Extra downward acceleration to kill moon gravity.")]
+    [SerializeField] private float extraGravity = 14f;
+    [Tooltip("Pushes the car into the ground as speed increases.")]
+    [SerializeField] private float downforce = 1.2f;
 
-    [Header("Speed-Based Steering")]
-    [SerializeField] private float turnSpeed = 130f;
-    [SerializeField] private float minSpeedToTurn = 0.25f;
-    [Tooltip("X = normalized speed (0..1 of maxForwardSpeed), Y = steering multiplier (sharp when slow, slight when fast)")]
-    [SerializeField] private AnimationCurve steerBySpeedCurve = new AnimationCurve(
-        new Keyframe(0.0f, 0.0f),
-        new Keyframe(0.08f, 1.35f),
-        new Keyframe(0.35f, 1.0f),
-        new Keyframe(1.0f, 0.35f)
-    );
+    [Header("Engine & Brakes (RWD)")]
+    [SerializeField] private float acceleration = 39f;
+    [SerializeField] private float reverseAcceleration = 18f;
+    [SerializeField] private float maxSpeed = 35f;
+    [SerializeField] private float maxReverseSpeed = 11f;
+    [Tooltip("Low rolling resistance so the car slows down very gradually when W is released.")]
+    [SerializeField] private float coastDrag = 0.25f;
+    [Tooltip("Light braking drag while handbraking so you keep speed through the drift.")]
+    [SerializeField] private float handbrakeForce = 2.8f;
 
-    [Header("Speed-Based Handbrake Slide")]
-    [SerializeField] private float handbrakeForwardDecel = 5.5f;
-    [SerializeField] private float handbrakeSlideLateralBoost = 6.5f;
-    [SerializeField] private float normalSidewaysGrip = 6.5f;
-    [SerializeField] private float handbrakeSidewaysGrip = 1.35f;
-
-    [Header("Body Tilt")]
-    [SerializeField] private float pitchAmount = 4f;
-    [SerializeField] private float rollAmount = 7f;
-    [SerializeField] private float tiltSmooth = 8f;
-
-    [Header("Ground Check & Anti-Stuck")]
-    [SerializeField] private float rayLength = 2.5f;
-    [SerializeField] private Vector3 rayOffset = new Vector3(0f, 0.6f, 0f);
-    [SerializeField] private float groundCheckRadius = 0.25f;
-    [Tooltip("Seconds of holding throttle with almost zero movement before applying a small unstick hop/nudge.")]
-    [SerializeField] private float stuckTimeThreshold = 0.65f;
-    [SerializeField] private float unstickNudgeForce = 8f;
-    [SerializeField] private float unstickUpwardImpulse = 1.2f;
+    [Header("Steering, Grip & Drift")]
+    [SerializeField] private float maxSteerAngle = 32f;
+    [SerializeField] private float highSpeedSteerAngle = 16f;
+    [SerializeField] private float steerSpeed = 8.5f;
+    [Range(0.1f, 1.5f)]
+    [SerializeField] private float frontTireGrip = 1.0f;
+    [Range(0.1f, 1.5f)]
+    [SerializeField] private float rearTireGrip = 0.7f;
+    [Range(0.01f, 1f)]
+    [SerializeField] private float handbrakeRearGrip = 0.08f;
+    [Tooltip("How aggressively tires resist sideways slip.")]
+    [SerializeField] private float lateralGripStrength = 12f;
+    [Tooltip("Yaw kick that swings the rear end out when steering + handbraking.")]
+    [SerializeField] private float driftYawAssist = 6.5f;
+    [Range(0f, 1f)]
+    [Tooltip("How much engine power stays active during a handbrake drift (allows power-sliding with W + Space).")]
+    [SerializeField] private float driftThrottleKeep = 0.65f;
 
     public float Speed => rb != null ? rb.velocity.magnitude : 0f;
     public bool IsGrounded { get; private set; }
     public bool IsHandbraking { get; private set; }
 
     private Rigidbody rb;
-    private float moveInput;
-    private float turnInput;
-    private float currentPitch;
-    private float currentRoll;
-    private Vector3 lastLocalVel;
-    private float stuckTimer;
-    private float unstickCooldown;
+    private float throttleInput;
+    private float steerInput;
 
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
-        rb.centerOfMass = new Vector3(0f, -0.35f, 0f);
+        rb.useGravity = true;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-
-        if (lowFrictionSlideMaterial != null)
-        {
-            Collider[] cols = GetComponentsInChildren<Collider>();
-            for (int i = 0; i < cols.Length; i++)
-            {
-                if (!cols[i].isTrigger)
-                {
-                    cols[i].sharedMaterial = lowFrictionSlideMaterial;
-                }
-            }
-        }
+        rb.centerOfMass = new Vector3(0f, -0.35f, -0.1f);
 
         for (int i = 0; i < wheels.Length; i++)
         {
-            if (wheels[i].radius <= 0.001f)
+            if (wheels[i].radius <= 0.01f)
             {
                 wheels[i].radius = 0.35f;
             }
+
+            if (wheels[i].steerPivot != null)
+            {
+                wheels[i].restLocalPos = wheels[i].steerPivot.localPosition;
+            }
+            else if (wheels[i].spinMesh != null)
+            {
+                wheels[i].restLocalPos = wheels[i].spinMesh.localPosition;
+            }
+
+            wheels[i].currentSpringLength = suspensionRestDist;
         }
     }
 
     private void Update()
     {
-        bool forwardHeld = Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow);
-        bool backwardHeld = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
-        bool leftHeld = Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow);
-        bool rightHeld = Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow);
-
-        if (forwardHeld && !backwardHeld) moveInput = 1f;
-        else if (backwardHeld && !forwardHeld) moveInput = -1f;
-        else moveInput = Input.GetAxisRaw("Vertical");
-
-        if (rightHeld && !leftHeld) turnInput = 1f;
-        else if (leftHeld && !rightHeld) turnInput = -1f;
-        else turnInput = Input.GetAxisRaw("Horizontal");
-
+        throttleInput = Input.GetAxisRaw("Vertical");
+        steerInput = Input.GetAxisRaw("Horizontal");
         IsHandbraking = Input.GetKey(KeyCode.Space);
 
-        if (unstickCooldown > 0f)
-        {
-            unstickCooldown -= Time.deltaTime;
-        }
-
-        UpdateBodyTilt();
-        UpdateWheels();
+        UpdateWheelVisuals();
     }
 
     private void FixedUpdate()
     {
-        if (rb == null) return;
+        if (rb == null || wheels == null || wheels.Length == 0) return;
 
-        Vector3 rayOrigin = transform.TransformPoint(rayOffset);
-        bool rayHit = Physics.Raycast(rayOrigin, -transform.up, out _, rayLength, groundLayer, QueryTriggerInteraction.Ignore);
-        bool sphereHit = Physics.CheckSphere(rayOrigin - transform.up * Mathf.Min(rayLength * 0.5f, 0.7f), groundCheckRadius, groundLayer, QueryTriggerInteraction.Ignore);
-        IsGrounded = rayHit || sphereHit;
+        float grav = IsGrounded ? extraGravity : extraGravity * 2f;
+        rb.AddForce(Vector3.down * (grav * rb.mass), ForceMode.Force);
 
-        Vector3 localVel = transform.InverseTransformDirection(rb.velocity);
-        float speed = rb.velocity.magnitude;
-        float speedRatio = Mathf.Clamp01(speed / Mathf.Max(0.1f, maxForwardSpeed));
-
-        HandleAntiStuck(speed);
-
-        if (!IsGrounded) return;
-
-        // Forward acceleration using force so collisions resolve naturally
-        if (moveInput > 0.01f && localVel.z < maxForwardSpeed)
+        if (IsGrounded)
         {
-            float throttleScale = IsHandbraking ? 0.55f : 1f;
-            rb.AddForce(transform.forward * (forwardAccel * moveInput * throttleScale * rb.mass), ForceMode.Force);
-        }
-        // Reverse acceleration
-        else if (!IsHandbraking && moveInput < -0.01f && localVel.z > -maxReverseSpeed)
-        {
-            rb.AddForce(transform.forward * (-reverseAccel * Mathf.Abs(moveInput) * rb.mass), ForceMode.Force);
-        }
-        // Gentle coast damping along forward axis when no throttle is held
-        else if (Mathf.Abs(moveInput) <= 0.01f)
-        {
-            rb.AddForce(-transform.forward * (localVel.z * coastDecel * rb.mass), ForceMode.Force);
+            rb.AddForce(-transform.up * (downforce * Speed * rb.mass), ForceMode.Force);
         }
 
-        // Speed-based handbrake: bleeds forward momentum and kicks out a speed-scaled slide
-        if (IsHandbraking)
-        {
-            float decelForce = handbrakeForwardDecel * (0.4f + speedRatio);
-            rb.AddForce(-transform.forward * (localVel.z * decelForce * rb.mass), ForceMode.Force);
+        int groundedWheels = 0;
+        float speedRatio = Mathf.Clamp01(Speed / Mathf.Max(1f, maxSpeed));
+        float currentMaxSteer = Mathf.Lerp(maxSteerAngle, highSpeedSteerAngle, speedRatio);
+        float wheelMassShare = rb.mass / wheels.Length;
 
-            if (Mathf.Abs(turnInput) > 0.01f && speed > 1.5f)
+        for (int i = 0; i < wheels.Length; i++)
+        {
+            ref WheelVisual w = ref wheels[i];
+
+            float targetSteer = w.isFrontWheel ? steerInput * currentMaxSteer : 0f;
+            w.currentSteerAngle = Mathf.Lerp(w.currentSteerAngle, targetSteer, steerSpeed * Time.fixedDeltaTime);
+
+            Vector3 topMountLocal = w.restLocalPos + Vector3.up * suspensionRestDist;
+            Vector3 topMountWorld = transform.TransformPoint(topMountLocal);
+
+            float maxSpringLength = suspensionRestDist + suspensionTravel;
+            float minSpringLength = Mathf.Max(0.02f, suspensionRestDist - suspensionTravel);
+            float rayLength = maxSpringLength + w.radius;
+
+            if (Physics.Raycast(topMountWorld, -transform.up, out RaycastHit hit, rayLength, groundLayer, QueryTriggerInteraction.Ignore))
             {
-                float slideKick = -turnInput * handbrakeSlideLateralBoost * speedRatio;
-                rb.AddForce(transform.right * (slideKick * rb.mass), ForceMode.Force);
-            }
-        }
+                w.isGrounded = true;
+                groundedWheels++;
 
-        // Steering scales with speed: sharp at lower speeds, subtle at high speed
-        if (Mathf.Abs(turnInput) > 0.01f && speed > minSpeedToTurn)
-        {
-            float curveFactor = steerBySpeedCurve != null ? steerBySpeedCurve.Evaluate(speedRatio) : (1.2f - speedRatio * 0.8f);
-            float dir = localVel.z >= -0.1f ? 1f : -1f;
-            float handbrakeTurnMult = IsHandbraking ? (1f + speedRatio * 0.65f) : 1f;
-            float yawDelta = turnInput * dir * turnSpeed * curveFactor * handbrakeTurnMult * Time.fixedDeltaTime;
-            rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, yawDelta, 0f));
-        }
+                // 1. SUSPENSION FORCE
+                float springLength = Mathf.Clamp(hit.distance - w.radius, minSpringLength, maxSpringLength);
+                w.currentSpringLength = springLength;
 
-        // Lateral grip: tight normally, loose during handbrake slide
-        float grip = IsHandbraking ? handbrakeSidewaysGrip : normalSidewaysGrip;
-        rb.AddForce(-transform.right * (localVel.x * grip * rb.mass), ForceMode.Force);
-    }
+                float compression = suspensionRestDist - springLength;
+                Vector3 tireWorldVel = rb.GetPointVelocity(topMountWorld);
+                float verticalVel = Vector3.Dot(transform.up, tireWorldVel);
 
-    private void HandleAntiStuck(float currentSpeed)
-    {
-        bool tryingToMove = Mathf.Abs(moveInput) > 0.1f;
-        if (tryingToMove && currentSpeed < 0.35f)
-        {
-            stuckTimer += Time.fixedDeltaTime;
-            if (stuckTimer >= stuckTimeThreshold && unstickCooldown <= 0f)
-            {
-                float dirSign = Mathf.Sign(moveInput);
-                rb.AddForce(transform.forward * (dirSign * unstickNudgeForce * rb.mass), ForceMode.Impulse);
-                if (IsGrounded)
+                float springForce = Mathf.Clamp((compression * springStrength) - (verticalVel * springDamper), 0f, maxSpringForce);
+                if (springForce > 0f)
                 {
-                    rb.AddForce(Vector3.up * (unstickUpwardImpulse * rb.mass), ForceMode.Impulse);
+                    rb.AddForceAtPosition(transform.up * (springForce * rb.mass), topMountWorld, ForceMode.Force);
                 }
-                stuckTimer = 0f;
-                unstickCooldown = 0.8f;
+
+                Vector3 wheelHubPos = topMountWorld - transform.up * springLength;
+                Quaternion steerRot = Quaternion.AngleAxis(w.currentSteerAngle, transform.up);
+                Vector3 wheelForward = Vector3.ProjectOnPlane(steerRot * transform.forward, hit.normal).normalized;
+                Vector3 wheelRight = Vector3.ProjectOnPlane(steerRot * transform.right, hit.normal).normalized;
+
+                // 2. LATERAL GRIP (Power-oversteer loosens rear grip slightly when flooring W in a turn)
+                float sidewaysVel = Vector3.Dot(wheelRight, tireWorldVel);
+                float powerOversteer = (!w.isFrontWheel && throttleInput > 0.5f) ? Mathf.Abs(steerInput) * 0.25f : 0f;
+                float effectiveRearGrip = Mathf.Max(0.05f, rearTireGrip - powerOversteer);
+                float grip = w.isFrontWheel ? frontTireGrip : (IsHandbraking ? handbrakeRearGrip : effectiveRearGrip);
+
+                float lateralForce = -sidewaysVel * grip * lateralGripStrength * wheelMassShare;
+                Vector3 gripForcePos = new Vector3(wheelHubPos.x, rb.worldCenterOfMass.y - 0.1f, wheelHubPos.z);
+                rb.AddForceAtPosition(wheelRight * lateralForce, gripForcePos, ForceMode.Force);
+
+                // 3. LONGITUDINAL DRIVE (RWD) / HAND-BRAKE DRIFT / GRADUAL COAST
+                float forwardVel = Vector3.Dot(wheelForward, tireWorldVel);
+                float driveForce = 0f;
+
+                if (IsHandbraking && !w.isFrontWheel)
+                {
+                    // Light brake drag + partial V8 throttle so you can hold a power slide
+                    float power = (throttleInput > 0.05f && forwardVel < maxSpeed)
+                        ? throttleInput * acceleration * driftThrottleKeep * wheelMassShare * 2f
+                        : 0f;
+                    driveForce = power - (forwardVel * handbrakeForce * wheelMassShare);
+                }
+                else if (!w.isFrontWheel && throttleInput > 0.05f && forwardVel < maxSpeed)
+                {
+                    driveForce = throttleInput * acceleration * wheelMassShare * 2f;
+                }
+                else if (!w.isFrontWheel && throttleInput < -0.05f && forwardVel > -maxReverseSpeed)
+                {
+                    driveForce = throttleInput * reverseAcceleration * wheelMassShare * 2f;
+                }
+                else if (Mathf.Abs(throttleInput) <= 0.05f)
+                {
+                    driveForce = -forwardVel * coastDrag * wheelMassShare;
+                }
+
+                rb.AddForceAtPosition(wheelForward * driveForce, wheelHubPos, ForceMode.Force);
+            }
+            else
+            {
+                w.isGrounded = false;
+                w.currentSpringLength = Mathf.Lerp(w.currentSpringLength, maxSpringLength, 10f * Time.fixedDeltaTime);
             }
         }
-        else
+
+        IsGrounded = groundedWheels > 0;
+
+        // 4. DRIFT YAW INITIATION (Kicks the tail out when steering + Space at speed)
+        if (IsGrounded && IsHandbraking && Mathf.Abs(steerInput) > 0.05f && Speed > 4f)
         {
-            stuckTimer = Mathf.Max(0f, stuckTimer - Time.fixedDeltaTime * 2f);
+            float driftSpeedFactor = Mathf.Clamp01(Speed / 14f);
+            float forwardSign = transform.InverseTransformDirection(rb.velocity).z >= -0.1f ? 1f : -1f;
+            rb.AddTorque(transform.up * (steerInput * forwardSign * driftYawAssist * driftSpeedFactor * rb.mass), ForceMode.Force);
         }
     }
 
-    private void UpdateBodyTilt()
-    {
-        if (visualBody == null || rb == null) return;
-
-        Vector3 localVel = transform.InverseTransformDirection(rb.velocity);
-        Vector3 accel = (localVel - lastLocalVel) / Mathf.Max(Time.deltaTime, 0.0001f);
-        lastLocalVel = localVel;
-
-        float targetPitch = Mathf.Clamp(-accel.z * 0.2f, -pitchAmount, pitchAmount);
-        float targetRoll = Mathf.Clamp(localVel.x * 0.5f, -rollAmount, rollAmount);
-
-        currentPitch = Mathf.Lerp(currentPitch, targetPitch, tiltSmooth * Time.deltaTime);
-        currentRoll = Mathf.Lerp(currentRoll, targetRoll, tiltSmooth * Time.deltaTime);
-
-        visualBody.localRotation = Quaternion.Euler(currentPitch, 0f, currentRoll);
-    }
-
-    private void UpdateWheels()
+    private void UpdateWheelVisuals()
     {
         if (rb == null || wheels == null) return;
 
         float forwardSpeed = transform.InverseTransformDirection(rb.velocity).z;
-        float targetSteer = turnInput * maxSteerAngle;
 
         for (int i = 0; i < wheels.Length; i++)
         {
             ref WheelVisual w = ref wheels[i];
             if (w.spinMesh == null) continue;
 
-            if (w.isFrontWheel && w.steerPivot != null)
+            float yOffset = suspensionRestDist - w.currentSpringLength;
+            Vector3 targetLocalPos = w.restLocalPos + new Vector3(0f, yOffset, 0f);
+
+            if (w.steerPivot != null)
             {
-                w.currentSteerAngle = Mathf.Lerp(w.currentSteerAngle, targetSteer, steerSmoothSpeed * Time.deltaTime);
-                w.steerPivot.localRotation = Quaternion.Euler(0f, w.currentSteerAngle, 0f);
+                w.steerPivot.localPosition = targetLocalPos;
+                if (w.isFrontWheel)
+                {
+                    w.steerPivot.localRotation = Quaternion.Euler(0f, w.currentSteerAngle, 0f);
+                }
+            }
+            else
+            {
+                w.spinMesh.localPosition = targetLocalPos;
             }
 
-            float effectiveSpeed = forwardSpeed * wheelSpinMultiplier;
-            if (IsHandbraking && Mathf.Abs(moveInput) > 0.01f)
-            {
-                effectiveSpeed *= handbrakeSpinMultiplier;
-            }
-
-            float angularVelRad = effectiveSpeed / Mathf.Max(0.05f, w.radius);
-            float deltaDeg = angularVelRad * Mathf.Rad2Deg * Time.deltaTime;
-            w.currentSpinAngle = (w.currentSpinAngle + deltaDeg) % 360f;
-
+            float angularVelRad = (forwardSpeed * wheelSpinMultiplier) / Mathf.Max(0.05f, w.radius);
+            w.currentSpinAngle = (w.currentSpinAngle + angularVelRad * Mathf.Rad2Deg * Time.deltaTime) % 360f;
             w.spinMesh.localRotation = Quaternion.Euler(w.currentSpinAngle, 0f, 0f);
-        }
-    }
-
-    private void OnCollisionEnter(Collision collision)
-    {
-        if (logStuckCollisions)
-        {
-            Debug.Log($"[VehicleController] Hit '{collision.collider.name}' at speed {Speed:F2}", collision.collider);
         }
     }
 
     private void OnDrawGizmosSelected()
     {
-        Gizmos.color = Color.cyan;
-        Vector3 start = transform.TransformPoint(rayOffset);
-        Gizmos.DrawLine(start, start - transform.up * rayLength);
-        Gizmos.DrawWireSphere(start - transform.up * Mathf.Min(rayLength * 0.5f, 0.7f), groundCheckRadius);
+        if (wheels == null) return;
+
+        for (int i = 0; i < wheels.Length; i++)
+        {
+            Vector3 restLocal = Application.isPlaying
+                ? wheels[i].restLocalPos
+                : (wheels[i].steerPivot != null ? wheels[i].steerPivot.localPosition : (wheels[i].spinMesh != null ? wheels[i].spinMesh.localPosition : Vector3.zero));
+
+            Vector3 topMount = transform.TransformPoint(restLocal + Vector3.up * suspensionRestDist);
+            float maxLen = suspensionRestDist + suspensionTravel + Mathf.Max(0.05f, wheels[i].radius);
+
+            Gizmos.color = Color.green;
+            Gizmos.DrawWireSphere(topMount, 0.05f);
+            Gizmos.color = Color.yellow;
+            Gizmos.DrawLine(topMount, topMount - transform.up * maxLen);
+        }
     }
 }
