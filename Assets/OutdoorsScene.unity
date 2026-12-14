@@ -216,15 +216,15 @@ MonoBehaviour:
   maxSpringForce: 45
   extraGravity: 9
   downforce: 0.6
-  acceleration: 39
+  acceleration: 25
   reverseAcceleration: 18
-  maxSpeed: 35
+  maxSpeed: 24
   maxReverseSpeed: 9
   coastDrag: 0.25
   handbrakeForce: 2.8
-  maxSteerAngle: 32
-  highSpeedSteerAngle: 18
-  steerSpeed: 11
+  maxSteerAngle: 28
+  highSpeedSteerAngle: 15
+  steerSpeed: 9
   frontTireGrip: 1.65
   rearTireGrip: 1.3
   handbrakeRearGrip: 0.08
@@ -272,6 +272,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1158870987}
   - {fileID: 689706859}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -1047,7 +1048,6 @@ Transform:
   - {fileID: 865707768}
   - {fileID: 971086812}
   - {fileID: 450265732}
-  - {fileID: 1158870987}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &401426232 stripped
@@ -1847,12 +1847,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1158870986}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 370021409}
+  m_Father: {fileID: 21041417}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!199 &1158870988
 ParticleSystemRenderer:
@@ -2567,7 +2567,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 7.5, z: 0}
     m_Rotation: {x: 90, y: 0, z: 0}
-    m_Scale: {x: 17, y: 17, z: 1.5}
+    m_Scale: {x: 20, y: 20, z: 1.5}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -2765,7 +2765,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 25
+      scalar: 50
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -2871,7 +2871,7 @@ ParticleSystem:
     m_BurstCount: 0
     m_Bursts: []
   SizeModule:
-    enabled: 0
+    enabled: 1
     curve:
       serializedVersion: 2
       minMaxState: 1
@@ -2881,22 +2881,22 @@ ParticleSystem:
         serializedVersion: 2
         m_Curve:
         - serializedVersion: 3
-          time: 0
-          value: 0
+          time: 0.016571045
+          value: 0.9729767
           inSlope: 0
-          outSlope: 1
+          outSlope: 0
           tangentMode: 0
           weightedMode: 0
           inWeight: 0.33333334
           outWeight: 0.33333334
         - serializedVersion: 3
           time: 1
-          value: 1
-          inSlope: 1
-          outSlope: 0
+          value: 0
+          inSlope: -1.8968965
+          outSlope: -1.8968965
           tangentMode: 0
           weightedMode: 0
-          inWeight: 0.33333334
+          inWeight: 0.2796207
           outWeight: 0.33333334
         m_PreInfinity: 2
         m_PostInfinity: 2
@@ -5514,9 +5514,9 @@ ParticleSystem:
         m_NumAlphaKeys: 2
     range: {x: 0, y: 1}
   CollisionModule:
-    enabled: 0
+    enabled: 1
     serializedVersion: 4
-    type: 0
+    type: 1
     collisionMode: 0
     colliderForce: 0
     multiplyColliderForceByParticleSize: 0
@@ -5579,7 +5579,7 @@ ParticleSystem:
     m_Bounce:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 1
+      scalar: 0
       minScalar: 1
       maxCurve:
         serializedVersion: 2
