@@ -169,6 +169,7 @@ MonoBehaviour:
     currentSpinAngle: -183.27695
     currentSteerAngle: -3e-45
     restLocalPos: {x: -0.81574297, y: 0.35615212, z: 1.5930293}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0.22516403
     isGrounded: 1
   - name: 
@@ -180,6 +181,7 @@ MonoBehaviour:
     currentSpinAngle: -183.27695
     currentSteerAngle: -3e-45
     restLocalPos: {x: 0.81574297, y: 0.35615212, z: 1.5930295}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0.22516385
     isGrounded: 1
   - name: 
@@ -191,6 +193,7 @@ MonoBehaviour:
     currentSpinAngle: -183.27695
     currentSteerAngle: 0
     restLocalPos: {x: -0.81574297, y: 0.356152, z: -1.5618236}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0.20605245
     isGrounded: 1
   - name: 
@@ -202,16 +205,17 @@ MonoBehaviour:
     currentSpinAngle: -183.27695
     currentSteerAngle: 0
     restLocalPos: {x: 0.81574297, y: 0.356152, z: -1.5618236}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0.20605233
     isGrounded: 1
   wheelSpinMultiplier: 1
   suspensionRestDist: 0.35
-  suspensionTravel: 0.2
-  springStrength: 35
-  springDamper: 7.5
-  maxSpringForce: 22
+  suspensionTravel: 0.25
+  springStrength: 65
+  springDamper: 9
+  maxSpringForce: 45
   extraGravity: 9
-  downforce: 1.2
+  downforce: 0.6
   acceleration: 39
   reverseAcceleration: 18
   maxSpeed: 35
@@ -219,12 +223,13 @@ MonoBehaviour:
   coastDrag: 0.25
   handbrakeForce: 2.8
   maxSteerAngle: 32
-  highSpeedSteerAngle: 16
-  steerSpeed: 8.5
-  frontTireGrip: 0.9
-  rearTireGrip: 0.65
+  highSpeedSteerAngle: 18
+  steerSpeed: 11
+  frontTireGrip: 1.65
+  rearTireGrip: 1.3
   handbrakeRearGrip: 0.08
-  lateralGripStrength: 11
+  lateralGripStrength: 32
+  highSpeedFrontGripBoost: 1.6
   driftYawAssist: 6.5
   driftThrottleKeep: 0.65
 --- !u!54 &21041415
@@ -911,6 +916,7 @@ MonoBehaviour:
     currentSpinAngle: 0
     currentSteerAngle: 0
     restLocalPos: {x: 0, y: 0, z: 0}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0
     isGrounded: 0
   - name: 
@@ -922,6 +928,7 @@ MonoBehaviour:
     currentSpinAngle: 0
     currentSteerAngle: 0
     restLocalPos: {x: 0, y: 0, z: 0}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0
     isGrounded: 0
   - name: 
@@ -933,6 +940,7 @@ MonoBehaviour:
     currentSpinAngle: 0
     currentSteerAngle: 0
     restLocalPos: {x: 0, y: 0, z: 0}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0
     isGrounded: 0
   - name: 
@@ -944,6 +952,7 @@ MonoBehaviour:
     currentSpinAngle: 0
     currentSteerAngle: 0
     restLocalPos: {x: 0, y: 0, z: 0}
+    restLocalRot: {x: 0, y: 0, z: 0, w: 0}
     currentSpringLength: 0
     isGrounded: 0
   wheelSpinMultiplier: 1
@@ -967,6 +976,7 @@ MonoBehaviour:
   rearTireGrip: 0.85
   handbrakeRearGrip: 0.15
   lateralGripStrength: 12
+  highSpeedFrontGripBoost: 1.45
   driftYawAssist: 6.5
   driftThrottleKeep: 0.65
 --- !u!54 &370021407

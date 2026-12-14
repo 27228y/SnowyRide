@@ -18,6 +18,7 @@ public class VehicleController : MonoBehaviour
         [HideInInspector] public float currentSpinAngle;
         [HideInInspector] public float currentSteerAngle;
         [HideInInspector] public Vector3 restLocalPos;
+        [HideInInspector] public Quaternion restLocalRot;
         [HideInInspector] public float currentSpringLength;
         [HideInInspector] public bool isGrounded;
     }
@@ -34,23 +35,23 @@ public class VehicleController : MonoBehaviour
     [Tooltip("How far above the wheel pivot the spring top mount sits.")]
     [SerializeField] private float suspensionRestDist = 0.35f;
     [Tooltip("Max compression/extension travel from rest.")]
-    [SerializeField] private float suspensionTravel = 0.3f;
+    [SerializeField] private float suspensionTravel = 0.25f;
     [Tooltip("Spring stiffness (scaled by rb.mass automatically).")]
-    [SerializeField] private float springStrength = 55f;
+    [SerializeField] private float springStrength = 65f;
     [Tooltip("Suspension damper (absorbs hill bumps without bouncing).")]
-    [SerializeField] private float springDamper = 7.5f;
+    [SerializeField] private float springDamper = 9f;
     [Tooltip("Caps upward spring/damper spikes so bumps can't catapult the car.")]
-    [SerializeField] private float maxSpringForce = 22f;
+    [SerializeField] private float maxSpringForce = 45f;
     [Tooltip("Extra downward acceleration to kill moon gravity.")]
-    [SerializeField] private float extraGravity = 14f;
+    [SerializeField] private float extraGravity = 12f;
     [Tooltip("Pushes the car into the ground as speed increases.")]
-    [SerializeField] private float downforce = 1.2f;
+    [SerializeField] private float downforce = 1.0f;
 
     [Header("Engine & Brakes (RWD)")]
     [SerializeField] private float acceleration = 39f;
     [SerializeField] private float reverseAcceleration = 18f;
     [SerializeField] private float maxSpeed = 35f;
-    [SerializeField] private float maxReverseSpeed = 11f;
+    [SerializeField] private float maxReverseSpeed = 9f;
     [Tooltip("Low rolling resistance so the car slows down very gradually when W is released.")]
     [SerializeField] private float coastDrag = 0.25f;
     [Tooltip("Light braking drag while handbraking so you keep speed through the drift.")]
@@ -58,16 +59,18 @@ public class VehicleController : MonoBehaviour
 
     [Header("Steering, Grip & Drift")]
     [SerializeField] private float maxSteerAngle = 32f;
-    [SerializeField] private float highSpeedSteerAngle = 16f;
-    [SerializeField] private float steerSpeed = 8.5f;
-    [Range(0.1f, 1.5f)]
-    [SerializeField] private float frontTireGrip = 1.0f;
-    [Range(0.1f, 1.5f)]
-    [SerializeField] private float rearTireGrip = 0.7f;
+    [SerializeField] private float highSpeedSteerAngle = 20f;
+    [SerializeField] private float steerSpeed = 12f;
+    [Range(0.1f, 2.5f)]
+    [SerializeField] private float frontTireGrip = 1.6f;
+    [Range(0.1f, 2.5f)]
+    [SerializeField] private float rearTireGrip = 1.4f;
     [Range(0.01f, 1f)]
     [SerializeField] private float handbrakeRearGrip = 0.08f;
     [Tooltip("How aggressively tires resist sideways slip.")]
-    [SerializeField] private float lateralGripStrength = 12f;
+    [SerializeField] private float lateralGripStrength = 32f;
+    [Tooltip("Extra grip multiplier at high speeds to prevent sideways gliding.")]
+    [SerializeField] private float highSpeedFrontGripBoost = 1.8f;
     [Tooltip("Yaw kick that swings the rear end out when steering + handbraking.")]
     [SerializeField] private float driftYawAssist = 6.5f;
     [Range(0f, 1f)]
@@ -88,6 +91,7 @@ public class VehicleController : MonoBehaviour
         rb.useGravity = true;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.centerOfMass = new Vector3(0f, -0.35f, -0.1f);
+        rb.angularDrag = 0.8f;
 
         for (int i = 0; i < wheels.Length; i++)
         {
@@ -99,10 +103,12 @@ public class VehicleController : MonoBehaviour
             if (wheels[i].steerPivot != null)
             {
                 wheels[i].restLocalPos = wheels[i].steerPivot.localPosition;
+                wheels[i].restLocalRot = wheels[i].steerPivot.localRotation;
             }
             else if (wheels[i].spinMesh != null)
             {
                 wheels[i].restLocalPos = wheels[i].spinMesh.localPosition;
+                wheels[i].restLocalRot = wheels[i].spinMesh.localRotation;
             }
 
             wheels[i].currentSpringLength = suspensionRestDist;
@@ -147,25 +153,30 @@ public class VehicleController : MonoBehaviour
 
             float maxSpringLength = suspensionRestDist + suspensionTravel;
             float minSpringLength = Mathf.Max(0.02f, suspensionRestDist - suspensionTravel);
-            float rayLength = maxSpringLength + w.radius;
+            // +0.12f buffer keeps tire grip active over tiny micro-bumps instead of dropping to zero
+            float rayLength = maxSpringLength + w.radius + 0.12f;
 
             if (Physics.Raycast(topMountWorld, -transform.up, out RaycastHit hit, rayLength, groundLayer, QueryTriggerInteraction.Ignore))
             {
                 w.isGrounded = true;
                 groundedWheels++;
 
-                // 1. SUSPENSION FORCE
-                float springLength = Mathf.Clamp(hit.distance - w.radius, minSpringLength, maxSpringLength);
+                // 1. SUSPENSION FORCE (only push when within actual spring travel)
+                float rawSpringLength = hit.distance - w.radius;
+                float springLength = Mathf.Clamp(rawSpringLength, minSpringLength, maxSpringLength);
                 w.currentSpringLength = springLength;
 
-                float compression = suspensionRestDist - springLength;
-                Vector3 tireWorldVel = rb.GetPointVelocity(topMountWorld);
-                float verticalVel = Vector3.Dot(transform.up, tireWorldVel);
-
-                float springForce = Mathf.Clamp((compression * springStrength) - (verticalVel * springDamper), 0f, maxSpringForce);
-                if (springForce > 0f)
+                if (rawSpringLength <= maxSpringLength)
                 {
-                    rb.AddForceAtPosition(transform.up * (springForce * rb.mass), topMountWorld, ForceMode.Force);
+                    float compression = suspensionRestDist - springLength;
+                    Vector3 mountVel = rb.GetPointVelocity(topMountWorld);
+                    float verticalVel = Vector3.Dot(transform.up, mountVel);
+
+                    float springForce = Mathf.Clamp((compression * springStrength) - (verticalVel * springDamper), 0f, maxSpringForce);
+                    if (springForce > 0f)
+                    {
+                        rb.AddForceAtPosition(transform.up * (springForce * rb.mass), topMountWorld, ForceMode.Force);
+                    }
                 }
 
                 Vector3 wheelHubPos = topMountWorld - transform.up * springLength;
@@ -173,23 +184,30 @@ public class VehicleController : MonoBehaviour
                 Vector3 wheelForward = Vector3.ProjectOnPlane(steerRot * transform.forward, hit.normal).normalized;
                 Vector3 wheelRight = Vector3.ProjectOnPlane(steerRot * transform.right, hit.normal).normalized;
 
-                // 2. LATERAL GRIP (Power-oversteer loosens rear grip slightly when flooring W in a turn)
-                float sidewaysVel = Vector3.Dot(wheelRight, tireWorldVel);
+                // 2. LATERAL GRIP
+                Vector3 contactVel = rb.GetPointVelocity(hit.point);
+                float sidewaysVel = Vector3.Dot(wheelRight, contactVel);
+
                 float powerOversteer = (!w.isFrontWheel && throttleInput > 0.5f) ? Mathf.Abs(steerInput) * 0.25f : 0f;
                 float effectiveRearGrip = Mathf.Max(0.05f, rearTireGrip - powerOversteer);
                 float grip = w.isFrontWheel ? frontTireGrip : (IsHandbraking ? handbrakeRearGrip : effectiveRearGrip);
 
-                float lateralForce = -sidewaysVel * grip * lateralGripStrength * wheelMassShare;
-                Vector3 gripForcePos = new Vector3(wheelHubPos.x, rb.worldCenterOfMass.y - 0.1f, wheelHubPos.z);
+                float speedGripBoost = Mathf.Lerp(1.0f, highSpeedFrontGripBoost, speedRatio);
+                float lateralForce = -sidewaysVel * grip * speedGripBoost * lateralGripStrength * wheelMassShare;
+
+                // High cap so high-speed turns aren't bottlenecked at 1.2G
+                float maxLateralForce = rb.mass * 30f;
+                lateralForce = Mathf.Clamp(lateralForce, -maxLateralForce, maxLateralForce);
+
+                Vector3 gripForcePos = hit.point + transform.up * (Vector3.Dot(rb.worldCenterOfMass - hit.point, transform.up) - 0.1f);
                 rb.AddForceAtPosition(wheelRight * lateralForce, gripForcePos, ForceMode.Force);
 
                 // 3. LONGITUDINAL DRIVE (RWD) / HAND-BRAKE DRIFT / GRADUAL COAST
-                float forwardVel = Vector3.Dot(wheelForward, tireWorldVel);
+                float forwardVel = Vector3.Dot(wheelForward, contactVel);
                 float driveForce = 0f;
 
                 if (IsHandbraking && !w.isFrontWheel)
                 {
-                    // Light brake drag + partial V8 throttle so you can hold a power slide
                     float power = (throttleInput > 0.05f && forwardVel < maxSpeed)
                         ? throttleInput * acceleration * driftThrottleKeep * wheelMassShare * 2f
                         : 0f;
@@ -219,7 +237,16 @@ public class VehicleController : MonoBehaviour
 
         IsGrounded = groundedWheels > 0;
 
-        // 4. DRIFT YAW INITIATION (Kicks the tail out when steering + Space at speed)
+        // 4. REDIRECT FORWARD MOMENTUM INTO HEADING (Kills residual ice-skating when gripping)
+        if (IsGrounded && !IsHandbraking && Speed > 2f)
+        {
+            Vector3 localVel = transform.InverseTransformDirection(rb.velocity);
+            float sideKill = Mathf.Lerp(4f, 9f, speedRatio) * Time.fixedDeltaTime;
+            localVel.x = Mathf.Lerp(localVel.x, 0f, sideKill);
+            rb.velocity = transform.TransformDirection(localVel);
+        }
+
+        // 5. DRIFT YAW INITIATION (Kicks the tail out when steering + Space at speed)
         if (IsGrounded && IsHandbraking && Mathf.Abs(steerInput) > 0.05f && Speed > 4f)
         {
             float driftSpeedFactor = Mathf.Clamp01(Speed / 14f);
@@ -247,7 +274,7 @@ public class VehicleController : MonoBehaviour
                 w.steerPivot.localPosition = targetLocalPos;
                 if (w.isFrontWheel)
                 {
-                    w.steerPivot.localRotation = Quaternion.Euler(0f, w.currentSteerAngle, 0f);
+                    w.steerPivot.localRotation = w.restLocalRot * Quaternion.Euler(0f, w.currentSteerAngle, 0f);
                 }
             }
             else
