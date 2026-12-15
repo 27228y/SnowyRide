@@ -6,7 +6,7 @@ TerrainLayer:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: NewLayer
+  m_Name: NewLayer 1
   m_DiffuseTexture: {fileID: 2800000, guid: b1f31c990ccff8e4b9729da1cf2897e9, type: 3}
   m_NormalMapTexture: {fileID: 2800000, guid: ab86c554d9a5d5f438302127d8e9f2f7, type: 3}
   m_MaskMapTexture: {fileID: 0}
