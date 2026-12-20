@@ -136,6 +136,7 @@ GameObject:
   - component: {fileID: 21041414}
   - component: {fileID: 21041420}
   - component: {fileID: 21041419}
+  - component: {fileID: 21041421}
   m_Layer: 0
   m_Name: Car
   m_TagString: Untagged
@@ -420,6 +421,37 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!114 &21041421
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 21041413}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4eb69ac88afa75438193895d206ff02, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  targetTerrain: {fileID: 1965131324}
+  wheelPoints:
+  - {fileID: 1103461466}
+  - {fileID: 137071972}
+  - {fileID: 278886713}
+  - {fileID: 1691309412}
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  snowLayerIndex: 0
+  trackLayerIndex: 1
+  minSnowWeight: 0.5
+  trackDepth: 0.06
+  trackRadius: 0.28
+  minStampDistance: 0.12
+  maxConnectDistance: 2
+  groundCheckDistance: 0.65
+  paintTrackTexture: 1
+  trackPaintStrength: 0.85
 --- !u!4 &137071972 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2042707264586095716, guid: 2b44159439bf9c646b1f00b14b7c3301,
